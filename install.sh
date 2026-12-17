@@ -48,7 +48,7 @@ fi
 
 # --- Install icon into appdir and reference it by absolute path in .desktop ---
 if [[ -f "$ICON_SRC" ]]; then
-  cp -f "$ICON_SRC" "$APPDIR/icon.png"
+  cp -f "$ICON_SRC" "$APPDIR/$APP_NAME.png"
 else
   echo "WARN: icon.png not found; launcher will have a generic icon."
 fi
@@ -57,9 +57,19 @@ fi
 WRAPPER="$BINDIR/$APP_NAME"
 cat > "$WRAPPER" <<EOF
 #!/usr/bin/env bash
+# Launch orange as root (needed for camera/NIC access). If a PTP-aware launcher
+# is present (moments_setup deployment: starts a PTP grandmaster, runs orange
+# under sudo -E, and tears PTP down on exit) use it, so one click is a full
+# recording-ready session. Otherwise fall back to plain sudo -E on the bundled
+# binary (-E preserves DISPLAY/XAUTHORITY so the GUI draws as root). Override the
+# launcher location with ORANGE_LAUNCHER=/path.
 APPDIR="$APPDIR"
+LAUNCHER="\${ORANGE_LAUNCHER:-\$HOME/src/moments_setup/install/network/orange_launcher.sh}"
+if [ -x "\$LAUNCHER" ]; then
+    exec "\$LAUNCHER" "\$@"
+fi
 cd "\$APPDIR"
-exec "\$APPDIR/$APP_NAME" "\$@"
+exec sudo -E "\$APPDIR/$APP_NAME" "\$@"
 EOF
 chmod +x "$WRAPPER"
 
@@ -71,11 +81,11 @@ cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Orange
-Comment=Orange Application
+Comment=Multi-camera capture (runs as root via sudo)
 TryExec=$BINDIR/$APP_NAME
-Exec=$BINDIR/$APP_NAME %F
+Exec=$BINDIR/$APP_NAME
 Icon=$ICON_PATH
-Terminal=false
+Terminal=true
 Categories=Graphics;Utility;
 # Uncomment if you set your window class to "orange" (helps dock show the right icon)
 # StartupWMClass=orange
